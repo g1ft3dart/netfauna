@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Netfauna 03 - ARANEAE | WebLifeLabs</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#ara-wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;max-width:none;background:#000}
+canvas{display:block;width:min(100vw,100vh);height:min(100vw,100vh);width:min(100vw,100dvh);height:min(100vw,100dvh);image-rendering:pixelated;touch-action:none;cursor:crosshair;background:#000}
+</style>
+</head>
+<body>
+<div id="ara-wrap"><canvas id="ara-c" width="240" height="240"></canvas></div>
+<script>
+(function(){
+const cv=document.getElementById('ara-c'),g=cv.getContext('2d'),S=240,CX=120,CY=120,PI=Math.PI,NS=14,NR=10,NN=NS*NR+1,C=NN-1;
+let t=0,hov=false,mx=.5,my=.5,pmx=.5,pmy=.5,mvx=0,mvy=0,agi=0,clicks=0,hue=170,pi=0,snd=true,PT=[],LN=[],prey=[],cocoons=[],eaten=0,feedT=0,wrap=null,startled=0,mood='IDLE',vib=0,dist=0,hs=[CX,CY];
+const clamp=(v,l,h)=>Math.max(l,Math.min(h,v)),rnd=Math.random,PAL=[['NEON',170],['2099',130,[[355,55],[215,60],[215,60]]],['VENOM',280],['EMBER',20],['GLACIER',205],['ROSE',320]];
+// --- audio: low web thrum that follows vibration + small "tink" when prey lands (M to mute) ---
+let ac,thr,thg;
+function aud(){if(ac)return;try{ac=new(window.AudioContext||window.webkitAudioContext)();thr=ac.createOscillator();thg=ac.createGain();
+  thr.type='sine';thr.frequency.value=64;thg.gain.value=0;thr.connect(thg);thg.connect(ac.destination);thr.start()}catch(e){ac=null}}
+function tink(f){if(!ac||!snd)return;try{const o=ac.createOscillator(),v=ac.createGain(),n=ac.currentTime;
+  o.type='sine';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*.55,n+.18);
+  v.gain.setValueAtTime(.03,n);v.gain.exponentialRampToValueAtTime(.0001,n+.2);o.connect(v);v.connect(ac.destination);o.start(n);o.stop(n+.22)}catch(e){}}
+// --- web: spokes x rings of springy nodes ---
+const bx=new Float32Array(NN),by=new Float32Array(NN),ox=new Float32Array(NN),oy=new Float32Array(NN),vx=new Float32Array(NN),vy=new Float32Array(NN),NB=[];
+const idx=(s,k)=>((s+NS)%NS)*NR+k-1;
+for(let s=0;s<NS;s++){const a=s/NS*2*PI+(rnd()-.5)*.1;for(let k=1;k<=NR;k++){const r=12+(k-1)*11+(rnd()-.5)*2;bx[idx(s,k)]=CX+Math.cos(a)*r;by[idx(s,k)]=CY+Math.sin(a)*r}}
+bx[C]=CX;by[C]=CY;
+for(let i=0;i<C;i++){const s=(i/NR)|0,k=i%NR+1,n=[idx(s-1,k),idx(s+1,k),k>1?idx(s,k-1):C];if(k<NR)n.push(idx(s,k+1));NB.push(n)}
+NB.push(Array.from({length:NS},(_,s)=>idx(s,1)));
+function kick(x,y,rad,amt){for(let i=0;i<C;i++){if(i%NR===NR-1)continue;const d=Math.hypot(bx[i]+ox[i]-x,by[i]+oy[i]-y);if(d<rad){const f=1-d/rad;vx[i]+=(rnd()-.5)*amt*f;vy[i]+=(rnd()-.5)*amt*f}}}
+// --- spider ---
+const sp={x:CX,y:CY},TH=[-.6,-1.2,-1.95,-2.55,.6,1.2,1.95,2.55],RR=[30,33,33,30,30,33,33,30],FT=[];
+let hd=-PI/2,svx=0,svy=0;
+function rest(i){return[sp.x+Math.cos(hd+TH[i])*RR[i]+svx*8,sp.y+Math.sin(hd+TH[i])*RR[i]+svy*8]}
+for(let i=0;i<8;i++){const r=rest(i);FT.push({x:r[0],y:r[1],sx:r[0],sy:r[1],tx:r[0],ty:r[1],p:1})}
+function pos(e){const r=cv.getBoundingClientRect();mx=(e.clientX-r.left)/r.width;my=(e.clientY-r.top)/r.height}
+cv.addEventListener('pointermove',pos);cv.addEventListener('pointerenter',()=>hov=true);cv.addEventListener('pointerleave',()=>hov=false);
+cv.addEventListener('pointerdown',e=>{pos(e);aud();if(ac&&ac.state==='suspended')ac.resume();
+  let px=mx*S,py=my*S;if(px<70&&py<22){nextPal();return}clicks++;const d=Math.hypot(px-CX,py-CY);if(d>100){px=CX+(px-CX)*100/d;py=CY+(py-CY)*100/d}
+  if(prey.length<4)prey.push({x:px,y:py});kick(px,py,34,3);tink(720);
+  for(let i=0;i<2;i++)PT.push({x:px+(rnd()-.5)*20,y:py-8,vx:(rnd()-.5)*.4,vy:-.35-rnd()*.3,life:1,txt:rnd()<.5?'01':'10',k:i*70})});
+function nextPal(){pi=(pi+1)%PAL.length;hue=PAL[pi][1];tink(480+pi*70)}
+addEventListener('keydown',e=>{if(!hov)return;if(e.key==='m'||e.key==='M')snd=!snd;if(e.key==='c'||e.key==='C')nextPal()});
+function L(a,b,c,d,al,kd){LN.push([a,b,c,d,al,kd||0])}
+function ell(cx,cy,rx,ry,rot,n,al,sc,kd){sc=sc||1;let px,py;const c=Math.cos(rot),s=Math.sin(rot);
+  for(let i=0;i<=n;i++){const th=i/n*2*PI,x=rx*sc*Math.cos(th),y=ry*sc*Math.sin(th),X=cx+x*c-y*s,Y=cy+x*s+y*c;if(i)L(px,py,X,Y,al,kd);px=X;py=Y}}
+function leg(rx,ry,fx,fy){const L1=15,L2=18;let dx=fx-rx,dy=fy-ry,dd=Math.hypot(dx,dy)||1;const m=L1+L2-.5;if(dd>m){fx=rx+dx/dd*m;fy=ry+dy/dd*m;dd=m}
+  const ux=(fx-rx)/dd,uy=(fy-ry)/dd,a=(L1*L1-L2*L2+dd*dd)/(2*dd),h=Math.sqrt(Math.max(0,L1*L1-a*a));
+  let k1=[rx+ux*a-uy*h,ry+uy*a+ux*h],k2=[rx+ux*a+uy*h,ry+uy*a-ux*h];
+  const k=Math.hypot(k1[0]-sp.x,k1[1]-sp.y)>Math.hypot(k2[0]-sp.x,k2[1]-sp.y)?k1:k2;
+  L(rx,ry,k[0],k[1],1,1);L(k[0],k[1],fx,fy,1,1)}
+function seg(x0,y0,x1,y1,dx,dy){x0=Math.round(x0)+dx;x1=Math.round(x1)+dx;y0=Math.round(y0)+dy;y1=Math.round(y1)+dy;
+  const ax=Math.abs(x1-x0),ay=-Math.abs(y1-y0),sx=x0<x1?1:-1,sy=y0<y1?1:-1;let er=ax+ay,n=0;
+  for(;;){g.fillRect(x0,y0,1,1);if((x0===x1&&y0===y1)||n++>400)break;const e2=2*er;if(e2>=ay){er+=ay;x0+=sx}if(e2<=ax){er+=ax;y0+=sy}}}
+const f2=v=>(v<0?'':' ')+v.toFixed(2),p2=n=>(n<10?'0':'')+n,col=k=>'hsl('+((hue+k)%360)+',100%,62%)';
+function frame(){
+  t+=.016;const mS=mx*S,yS=my*S;
+  mvx+=((mx-pmx)*S-mvx)*.3;mvy+=((my-pmy)*S-mvy)*.3;agi+=(Math.hypot(mx-pmx,my-pmy)*S-agi)*.1;pmx=mx;pmy=my;
+  // web physics
+  for(let i=0;i<NN;i++){if(i<C&&i%NR===NR-1){ox[i]=oy[i]=vx[i]=vy[i]=0;continue}
+    const n=NB[i];let ax=0,ay=0;for(const j of n){ax+=ox[j];ay+=oy[j]}ax/=n.length;ay/=n.length;
+    vx[i]+=(ax-ox[i])*.14-ox[i]*.03;vy[i]+=(ay-oy[i])*.14-oy[i]*.03;
+    if(hov){const dx=mS-(bx[i]+ox[i]),dy=yS-(by[i]+oy[i]),d=Math.hypot(dx,dy);if(d<40){const f=1-d/40;vx[i]+=mvx*f*.35+dx*.012*f;vy[i]+=mvy*f*.35+dy*.012*f}}
+    vx[i]*=.9;vy[i]*=.9}
+  let sa=0;for(let i=0;i<NN;i++){ox[i]+=vx[i];oy[i]+=vy[i];sa+=Math.abs(ox[i])+Math.abs(oy[i])}vib=sa/NN;
+  // spider brain
+  if(hov&&agi>9&&startled<=0&&feedT<=0)startled=1.2;startled=Math.max(0,startled-.016);
+  let tx=sp.x,ty=sp.y,spd=.9;
+  if(feedT>0){feedT-=.016;spd=0;if((t*60|0)%8===0)kick(wrap.x,wrap.y,16,.8);
+    if(feedT<=0){cocoons.push(wrap);if(cocoons.length>6)cocoons.shift();eaten++;tink(300);wrap=null}}
+  else if(startled>0){tx=CX;ty=CY;spd=2.2;mood='STARTLED'}
+  else if(prey.length){let b=null,bd=1e9;for(const p of prey){const d=Math.hypot(p.x-sp.x,p.y-sp.y);if(d<bd){bd=d;b=p}}
+    tx=b.x;ty=b.y;spd=1.6;mood='HUNTING';
+    if(bd<9){prey.splice(prey.indexOf(b),1);wrap={x:b.x,y:b.y,rot:rnd()*PI};feedT=1.8}}
+  else if(hov){const d=Math.hypot(mS-sp.x,yS-sp.y);if(d>36){tx=mS;ty=yS;spd=.7+Math.min(.8,d/150);mood='STALKING'}else mood='CURIOUS'}
+  else{tx=CX+Math.sin(t*.3)*28;ty=CY+Math.cos(t*.23)*22;spd=.4;mood='IDLE'}
+  if(feedT>0)mood='FEEDING';
+  for(const p of prey){p.x+=(rnd()-.5)*.5;p.y+=(rnd()-.5)*.5;if((t*60|0)%10===0)kick(p.x,p.y,18,1.2)}
+  let dx=tx-sp.x,dy=ty-sp.y,d=Math.hypot(dx,dy),stx=0,sty=0;if(d>2&&spd>0){const st=Math.min(d,spd);stx=dx/d*st;sty=dy/d*st}
+  svx+=(stx-svx)*.25;svy+=(sty-svy)*.25;sp.x+=svx;sp.y+=svy;
+  const rd=Math.hypot(sp.x-CX,sp.y-CY);if(rd>95){sp.x=CX+(sp.x-CX)*95/rd;sp.y=CY+(sp.y-CY)*95/rd}
+  const mvg=Math.hypot(svx,svy)>.15;let ht=hd;if(mvg)ht=Math.atan2(svy,svx);else if(hov)ht=Math.atan2(yS-sp.y,mS-sp.x);
+  let da=ht-hd;da=Math.atan2(Math.sin(da),Math.cos(da));hd+=da*.1;
+  dist=hov?Math.hypot(mS-sp.x,yS-sp.y):0;
+  const dr=[Math.cos(hd),Math.sin(hd)],pp=[-dr[1],dr[0]];
+  // feet: alternating gait
+  const stepping=[false,false];FT.forEach((f,i)=>{if(f.p<1)stepping[(i%4+(i>=4?1:0))%2]=true});
+  FT.forEach((f,i)=>{const grp=(i%4+(i>=4?1:0))%2;
+    if(f.p>=1){const r=rest(i);if(Math.hypot(f.x-r[0],f.y-r[1])>13&&!stepping[1-grp]){f.sx=f.x;f.sy=f.y;f.tx=r[0];f.ty=r[1];f.p=0;stepping[grp]=true}}
+    else{f.p=Math.min(1,f.p+.14);const e=f.p*f.p*(3-2*f.p);f.x=f.sx+(f.tx-f.sx)*e;f.y=f.sy+(f.ty-f.sy)*e;if(f.p>=1)kick(f.x,f.y,16,.9)}});
+  // build lines
+  LN=[];
+  for(let i=0;i<C;i++){const s=(i/NR)|0,k=i%NR+1,j=idx(s+1,k),q=k>1?idx(s,k-1):C;
+    const xi=bx[i]+ox[i],yi=by[i]+oy[i];
+    const v1=.3+Math.min(.7,(Math.abs(ox[i])+Math.abs(oy[i])+Math.abs(ox[j])+Math.abs(oy[j]))*.12);
+    L(xi,yi,bx[j]+ox[j],by[j]+oy[j],v1);
+    const v2=.3+Math.min(.7,(Math.abs(ox[i])+Math.abs(oy[i])+Math.abs(ox[q])+Math.abs(oy[q]))*.12);
+    L(xi,yi,bx[q]+ox[q],by[q]+oy[q],v2)}
+  const T=[sp.x+dr[0]*6,sp.y+dr[1]*6],A=[sp.x-dr[0]*9,sp.y-dr[1]*9];
+  FT.forEach((f,i)=>{const a=hd+TH[i];leg(T[0]+Math.cos(a)*4,T[1]+Math.sin(a)*4,f.x,f.y)});
+  const ab=8.5*(1+Math.sin(t*2)*.04);ell(T[0],T[1],6.5,5.5,hd,16,1,1,1);ell(A[0],A[1],11,ab,hd,20,1,1,1);
+  L(A[0]-dr[0]*4,A[1]-dr[1]*4,A[0]+dr[0]*4,A[1]+dr[1]*4,.9,1);L(A[0]-pp[0]*4,A[1]-pp[1]*4,A[0]+pp[0]*4,A[1]+pp[1]*4,.9,1);
+  for(const sd of[-1,1])L(T[0]+dr[0]*5+pp[0]*sd*2,T[1]+dr[1]*5+pp[1]*sd*2,T[0]+dr[0]*11+pp[0]*sd*3,T[1]+dr[1]*11+pp[1]*sd*3,.9,1);
+  for(const c of cocoons){ell(c.x,c.y,3,5.5,c.rot,12,.9,1,1);L(c.x-Math.cos(c.rot)*2,c.y-Math.sin(c.rot)*2,c.x+Math.cos(c.rot)*2,c.y+Math.sin(c.rot)*2,.8,1)}
+  if(wrap)ell(wrap.x,wrap.y,3,5.5,wrap.rot,12,.9,1+Math.sin(t*20)*.1,1);
+  hs=[T[0],T[1]];
+  if(ac&&thg){const k=ac.currentTime;thg.gain.setTargetAtTime(snd?clamp(vib*.01,0,.035):0,k,.1);thr.frequency.setTargetAtTime(60+vib*6,k,.1)}
+  g.globalAlpha=1;g.fillStyle='rgba(0,0,0,.5)';g.fillRect(0,0,S,S);
+  [[0,0,0],[70,1,1],[160,-1,1]].forEach(P=>{g.fillStyle=col(P[0]);for(const l of LN){if(l[5])continue;g.globalAlpha=l[4]*.6;seg(l[0],l[1],l[2],l[3],P[1],P[2])}});
+  g.globalAlpha=1;g.fillStyle='#000';
+  [[T,6.5,5.5],[A,11,ab]].forEach(E=>{const c=Math.cos(hd),s=Math.sin(hd);for(let yy=-13;yy<=13;yy++)for(let xx=-13;xx<=13;xx++){const u=xx*c+yy*s,v=-xx*s+yy*c;if(u*u/(E[1]*E[1])+v*v/(E[2]*E[2])<=1)g.fillRect(Math.round(E[0])+xx,Math.round(E[0][1])+yy,1,1)}});
+  const SC=PAL[pi][2]||[[(hue+190)%360,72],[(hue+250)%360,62],[(hue+130)%360,62]];
+  [[1,1,1],[2,-1,1],[0,0,0]].forEach(P=>{g.fillStyle='hsl('+SC[P[0]][0]+',100%,'+SC[P[0]][1]+'%)';for(const l of LN){if(!l[5])continue;g.globalAlpha=l[4];seg(l[0],l[1],l[2],l[3],P[1],P[2])}});
+  g.globalAlpha=1;g.fillStyle='#fff';for(const sd of[-1,1]){g.fillRect(Math.round(T[0]+dr[0]*4+pp[0]*sd*2),Math.round(T[1]+dr[1]*4+pp[1]*sd*2),1,1)}
+  for(const p of prey){g.fillStyle='#fff';g.fillRect(p.x|0,p.y|0,2,2);g.fillStyle=(t*30|0)%2?'#9fd6ff':'#4a7fa8';g.fillRect((p.x|0)-1,(p.y|0)-1,1,1);g.fillRect((p.x|0)+2,(p.y|0)+2,1,1)}
+  g.font='8px monospace';g.textBaseline='top';
+  PT=PT.filter(p=>p.life>0);for(const p of PT){p.x+=p.vx;p.y+=p.vy;p.life-=.012;g.globalAlpha=Math.max(0,p.life);g.fillStyle=col(p.k);g.fillText(p.txt,p.x|0,p.y|0)}
+  g.globalAlpha=1;
+  g.fillStyle='#fff';g.fillText('03 ARANEAE',4,3);g.fillStyle='#888';g.fillText(PAL[pi][0],4,12);
+  const sec=t|0,rec='REC '+p2(sec/60|0)+':'+p2(sec%60),rw=g.measureText(rec).width;
+  if((t*1.5|0)%2===0){g.fillStyle='#f22';g.fillRect(S-4-rw-7,4,4,4)}
+  g.fillStyle='#ccc';g.fillText(rec,S-4-rw,3);
+  {g.fillStyle='#666';const h='CLICK = DROP PREY',h2='C = COLOR';g.fillText(h,S-4-g.measureText(h).width,12);g.fillText(h2,S-4-g.measureText(h2).width,21)}
+  g.fillStyle='#555';g.fillText('TEST SUBJECT 03',4,S-20);g.fillText('WebLifeLabs(tm) NO WARRANTY',4,S-11);
+  const X=mS,Y=yS,Ls=['ARANEAE 1.0','VIBR '+(vib*10).toFixed(1)+' '+(snd?'':'(MUTE)'),'DIST '+(dist|0)+' PX','PREY '+prey.length+' EATEN '+eaten,'MOOD '+mood,'CLK '+clicks];
+  const Wd=100;const qx=S-4,qy=S-Ls.length*9-2;g.textAlign='right';
+  Ls.forEach((s,i)=>{g.fillStyle=i===0?'#fff':'hsl('+((t*80+i*50)%360)+',100%,72%)';g.fillText(s,qx,qy+i*9)});g.textAlign='left';
+  if(hov){g.fillStyle='#fff';g.fillRect(X-3,Y,7,1);g.fillRect(X,Y-3,1,7)}
+  requestAnimationFrame(frame)}
+frame();})();
+</script>
+</body>
+</html>

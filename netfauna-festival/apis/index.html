@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Netfauna 01 - APIS | WebLifeLabs</title>
+<style>
+html,body{margin:0;height:100%;background:#000;overflow:hidden}
+#abj-wrap{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;max-width:none;background:#000}
+canvas{display:block;width:min(100vw,100vh);height:min(100vw,100vh);width:min(100vw,100dvh);height:min(100vw,100dvh);image-rendering:pixelated;touch-action:none;cursor:crosshair;background:#000}
+</style>
+</head>
+<body>
+<div id="abj-wrap"><canvas id="abj-c" width="240" height="240"></canvas></div>
+<script>
+(function(){
+const cv=document.getElementById('abj-c'),g=cv.getContext('2d'),S=240,C=S/2,MAX=200;
+// palettes: name, body, tail, wing up, wing down
+const PAL=[['HONEY','#ffc21a','#6b3d00','#fffbe0','#9fd6ff'],
+['TOXIC','#7dff3a','#0d4a00','#eaffd8','#b5ff9f'],
+['VIOLET','#c46bff','#3a0a5e','#f3dcff','#ff9fe8'],
+['CORAL','#ff5a4a','#5e0f0a','#ffe0da','#ffc08f'],
+['ICE','#4fe3ff','#04384a','#e0fbff','#ffffff']];
+let B=[],t=0,hov=false,mx=.5,my=.5,pmx=.5,pmy=.5,agi=0,clicks=0,burst=0,born=0,dist=0,state='DORMANT',pal=0,snd=true,hz=230;
+function bee(x,y){return{x:x,y:y,vx:Math.random()-.5,vy:Math.random()-.5,ph:Math.random()*6.28,dir:Math.random()<.5?1:-1,r:14+Math.random()*26,w:.8+Math.random()*.4}}
+for(let i=0;i<70;i++)B.push(bee(C+(Math.random()-.5)*60,C+(Math.random()-.5)*60));
+// --- audio: soft swarm hum + small click blip (starts on first click, M to mute) ---
+let ac,o1,o2,gn;
+function startAudio(){if(ac)return;try{
+  ac=new(window.AudioContext||window.webkitAudioContext)();
+  const lp=ac.createBiquadFilter();lp.type='lowpass';lp.frequency.value=480;
+  gn=ac.createGain();gn.gain.value=0;
+  o1=ac.createOscillator();o2=ac.createOscillator();o1.type=o2.type='sawtooth';
+  o1.connect(lp);o2.connect(lp);lp.connect(gn);gn.connect(ac.destination);o1.start();o2.start();
+}catch(e){ac=null}}
+function blip(){if(!ac||!snd)return;try{
+  const o=ac.createOscillator(),v=ac.createGain(),n=ac.currentTime,f=320+pal*90;
+  o.type='sine';o.frequency.setValueAtTime(f,n);o.frequency.exponentialRampToValueAtTime(f*2.2,n+.12);
+  v.gain.setValueAtTime(.025,n);v.gain.exponentialRampToValueAtTime(.0001,n+.16);
+  o.connect(v);v.connect(ac.destination);o.start(n);o.stop(n+.18);
+}catch(e){}}
+function pos(e){const r=cv.getBoundingClientRect();mx=(e.clientX-r.left)/r.width;my=(e.clientY-r.top)/r.height}
+cv.addEventListener('pointermove',pos);
+cv.addEventListener('pointerenter',()=>hov=true);
+cv.addEventListener('pointerleave',()=>hov=false);
+cv.addEventListener('pointerdown',e=>{pos(e);startAudio();if(ac&&ac.state==='suspended')ac.resume();
+  clicks++;burst=1;pal=(pal+1)%PAL.length;blip();
+  for(let i=0;i<4&&B.length<MAX;i++){B.push(bee(mx*S,my*S));born++}});
+addEventListener('keydown',e=>{if(hov&&(e.key==='m'||e.key==='M'))snd=!snd});
+const f2=v=>(v<0?'':' ')+v.toFixed(2),p2=n=>(n<10?'0':'')+n;
+function frame(){
+  t+=.016;burst*=.93;
+  const ms=Math.hypot(mx-pmx,my-pmy)*S;pmx=mx;pmy=my;agi+=(ms-agi)*.1;
+  const tx=hov?mx*S:C+Math.sin(t*.7)*40,ty=hov?my*S:C+Math.cos(t*.5)*30;
+  let dsum=0,near=0;
+  for(const b of B){
+    const dx=tx-b.x,dy=ty-b.y,d=Math.hypot(dx,dy)||1;dsum+=d;if(d<b.r+10)near++;
+    const pull=d>b.r?.07:-.05*(b.r-d)/b.r,sw=.05*b.dir*(hov?1:.4);
+    let ax=dx/d*pull-dy/d*sw+(Math.random()-.5)*(.25+agi*.03);
+    let ay=dy/d*pull+dx/d*sw+(Math.random()-.5)*(.25+agi*.03);
+    if(burst>.05){ax-=dx/d*burst*1.2;ay-=dy/d*burst*1.2}
+    b.vx=(b.vx+ax)*.93;b.vy=(b.vy+ay)*.93;
+    const mv=2.4+agi*.08,sp=Math.hypot(b.vx,b.vy);if(sp>mv){b.vx*=mv/sp;b.vy*=mv/sp}
+    b.x+=b.vx;b.y+=b.vy;b.ph+=.9*b.w;
+    if(b.x<0||b.x>S)b.vx*=-1;if(b.y<0||b.y>S)b.vy*=-1;
+    b.x=Math.max(0,Math.min(S,b.x));b.y=Math.max(0,Math.min(S,b.y))}
+  dist=dsum/B.length;const ratio=near/B.length;
+  state=!hov?'DORMANT':agi>7?'AGITATED':ratio>.5?'FOLLOWING':'SCATTERED';
+  hz=(230+agi*6+B.length*.2)|0;
+  if(ac&&gn){const k=ac.currentTime;
+    gn.gain.setTargetAtTime(snd&&hov?.008+.03*ratio+Math.min(.015,agi*.002):0,k,.15);
+    o1.frequency.setTargetAtTime(hz*.5,k,.1);o2.frequency.setTargetAtTime(hz*.5*1.015,k,.1)}
+  g.fillStyle='rgba(0,0,0,.4)';g.fillRect(0,0,S,S);
+  const P=PAL[pal];
+  for(const b of B){
+    const x=b.x|0,y=b.y|0,s=b.vx>=0?-1:1,up=Math.sin(b.ph)>0;
+    g.fillStyle=P[1];g.fillRect(x,y,1,1);
+    g.fillStyle=P[2];g.fillRect(x+s,y,1,1);
+    g.fillStyle=P[3];g.fillRect(x,up?y-1:y+1,1,1);
+    g.fillStyle=up?P[4]:P[2];g.fillRect(x+s,up?y-1:y+1,1,1)}
+  g.font='8px monospace';g.textBaseline='top';
+  g.fillStyle='#fff';g.fillText('01 APIS',4,3);g.fillStyle='#888';g.fillText(P[0],4,12);
+  // found-footage overlay
+  const sec=t|0;
+  const rec='REC '+p2(sec/60|0)+':'+p2(sec%60),rw=g.measureText(rec).width;
+  if((t*1.5|0)%2===0){g.fillStyle='#f22';g.fillRect(S-4-rw-7,4,4,4)}
+  g.fillStyle='#ccc';g.fillText(rec,S-4-rw,3);
+  g.fillStyle='#555';g.fillText('TEST SUBJECT 01',4,S-20);
+  g.fillText('WebLifeLabs(tm) NO WARRANTY',4,S-11);
+  if(!ac){g.fillStyle='#666';const h='CLICK = MUTATE + SOUND';g.fillText(h,S-4-g.measureText(h).width,12)}
+  const X=mx*S,Y=my*S;
+  const L=['APIS NETFAUNA 1.0','POP '+B.length+' BORN +'+born,'AGIT '+f2(agi)+' DIST '+(dist|0),'BUZZ '+hz+'HZ '+(snd?'':'(MUTE)'),'STATE '+state,'CLK '+clicks];
+  const W=100;const px=S-4,py=S-L.length*9-2;g.textAlign='right';
+  L.forEach((s,i)=>{g.fillStyle=i===0?'#fff':'hsl('+((t*80+i*50)%360)+',100%,72%)';g.fillText(s,px,py+i*9)});g.textAlign='left';
+  if(hov){g.fillStyle='#fff';g.fillRect(X-3,Y,7,1);g.fillRect(X,Y-3,1,7)}
+  requestAnimationFrame(frame)}
+frame();})();
+</script>
+</body>
+</html>
